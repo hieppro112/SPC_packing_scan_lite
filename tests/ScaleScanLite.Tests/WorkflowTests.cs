@@ -423,7 +423,7 @@ public class WorkflowTests
     {
         _po.Data["111111111111"] = new PoInfo("111111111111", "P", "H", "L", 5, 0, 0);
         await _workflow.HandleCodeAsync("111111111111");
-        await Feed(3, 3, 3);
+        await Feed(8, 8, 8);
 
         Assert.Single(_history.Saved);
         Assert.Null(_outcomes.Single().Check);

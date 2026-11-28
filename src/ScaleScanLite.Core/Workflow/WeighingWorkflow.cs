@@ -291,7 +291,7 @@ public sealed class WeighingWorkflow
             stable = _stability.Add(kg, out value);
 
             // Số lưu = số cân trừ phần bì của các PO; không lưu nếu kết quả từ 0 trở xuống.
-            if (stable && value - DeductFor(_settings(), _group.Count) <= 0)
+            if (stable && value <= RequiredAbove(_settings(), _group.Count))
             {
                 stable = false;
                 tooLight = TooLightMessage(value, _group.Count);
@@ -327,7 +327,7 @@ public sealed class WeighingWorkflow
             gen = _generation;
             ok = _state == WorkflowState.WaitingForWeight && reading > 0 && reading >= s.MinWeightKg;
             string? tooLight = null;
-            if (ok && reading - DeductFor(s, _group.Count) <= 0)
+            if (ok && reading <= RequiredAbove(s, _group.Count))
             {
                 ok = false;
                 tooLight = TooLightMessage(reading, _group.Count);
@@ -631,10 +631,18 @@ public sealed class WeighingWorkflow
     private static double DeductFor(WeighingSettings s, int poCount)
         => Math.Max(0, s.DeductPerPo) * Math.Max(1, poCount);
 
+    /// <summary>Số cân phải lớn hơn mức này mới được lưu: lớn hơn ngưỡng cấu hình (mặc định 5) và lớn hơn tổng phần trừ.</summary>
+    private static double RequiredAbove(WeighingSettings s, int poCount)
+        => Math.Max(Math.Max(0, s.MinWeightExclusive), DeductFor(s, poCount));
+
     private string TooLightMessage(double raw, int poCount)
     {
         var s = _settings();
         double deduct = DeductFor(s, poCount);
+        double floor = Math.Max(0, s.MinWeightExclusive);
+        if (floor > deduct)
+            return $"Số cân {raw:0.###} phải lớn hơn {floor:0.###} nên không lưu. Hãy kiểm tra hàng trên cân.";
+
         return deduct > 0
             ? $"Số cân {raw:0.###} không lớn hơn phần trừ {deduct:0.###} ({Math.Max(0, s.DeductPerPo):0.###} × {Math.Max(1, poCount)} PO) nên không lưu. Hãy kiểm tra hàng trên cân."
             : $"Số cân {raw:0.###} phải lớn hơn 0 nên không lưu. Hãy kiểm tra hàng trên cân.";

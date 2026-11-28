@@ -377,6 +377,59 @@ public class GroupWeighingTests
     }
 
     [Fact]
+    public void Weight_must_exceed_5_by_default()
+        => Assert.Equal(5, new WeighingSettings().MinWeightExclusive);
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(4.99)]
+    [InlineData(1)]
+    public async Task A_weight_of_5_or_less_is_never_saved_even_without_a_deduction(double kg)
+    {
+        _settings.DeductPerPo = 0;
+        _settings.MinWeightExclusive = 5;
+        await _workflow.HandleCodeAsync(A);
+        await Weigh(kg);
+
+        Assert.Empty(_history.Saved);
+        Assert.Equal(WorkflowState.WaitingForWeight, _workflow.State);
+        var warning = Assert.Single(_notices, n => n.Level == NoticeLevel.Warning);
+        Assert.Contains("phải lớn hơn 5", warning.Message);
+    }
+
+    [Fact]
+    public async Task A_weight_just_above_5_is_saved_and_the_confirm_button_follows_the_same_rule()
+    {
+        _settings.DeductPerPo = 0;
+        _settings.MinWeightExclusive = 5;
+        await _workflow.HandleCodeAsync(A);
+
+        await _workflow.OnScaleReadingAsync(5);
+        await _workflow.ConfirmAsync();
+        Assert.Empty(_history.Saved);                    // đúng 5 thì chưa được
+
+        await _workflow.OnScaleReadingAsync(5.5);         // lệch nhiều so với lần trước nên không tự ổn định; bấm Xác nhận
+        await _workflow.ConfirmAsync();
+        Assert.Equal(5.5, _history.Rows[A].Kg);
+    }
+
+    [Fact]
+    public async Task A_group_must_exceed_the_larger_of_the_floor_and_the_total_deduction()
+    {
+        _settings.DeductPerPo = 5;
+        _settings.MinWeightExclusive = 5;
+        await _workflow.HandleCodeAsync(A);
+        _now = _now.AddSeconds(1);
+        await _workflow.HandleCodeAsync(B);
+
+        await Weigh(10);                                 // ngưỡng = max(5, 5 × 2) = 10 → chưa được
+        Assert.Empty(_history.Saved);
+
+        await Weigh(11);
+        Assert.Equal(2, _history.Rows.Count);
+    }
+
+    [Fact]
     public async Task A_group_weight_not_greater_than_the_total_deduction_is_rejected()
     {
         _settings.DeductPerPo = 5;
