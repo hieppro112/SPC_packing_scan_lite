@@ -55,6 +55,12 @@ public sealed class WeighingSettings
     /// Gói nhiều PO cân một lần thì trừ <c>DeductPerPo × số PO</c> khỏi tổng số cân rồi mới chia theo pcs. 0 = không trừ.
     /// </summary>
     public double DeductPerPo { get; set; } = 5;
+
+    /// <summary>
+    /// Số cân phải LỚN HƠN giá trị này (cùng đơn vị với số cân) mới được lưu; bằng hoặc nhỏ hơn thì bị từ chối và PO vẫn chờ cân.
+    /// Mặc định 5. Gói nhiều PO còn phải lớn hơn tổng phần trừ (<see cref="DeductPerPo"/> × số PO) nếu số này lớn hơn.
+    /// </summary>
+    public double MinWeightExclusive { get; set; } = 5;
 }
 
 /// <summary>Máy quét barcode USB (chế độ bàn phím). Scale Pro chỉ "nghe" thêm, không chặn phím gửi tới app khác.</summary>
