@@ -16,27 +16,27 @@ SET XACT_ABORT ON;
 BEGIN TRAN;
 
 DECLARE @id BIGINT, @prev FLOAT;
-SELECT TOP (1) @id = Id, @prev = TtlSacaleGr
+SELECT TOP (1) @id = Id, @prev = TtlWeightGr
 FROM [KVH].[dbo].[PackingScaleHistory] WITH (UPDLOCK, HOLDLOCK)
 WHERE AUFNR = @AUFNR
 ORDER BY Id DESC;
 
 IF @id IS NULL
 BEGIN
-    INSERT INTO [KVH].[dbo].[PackingScaleHistory] (AUFNR, PHCD, PHTX, PSTX, GAMNG, TtlSacaleGr, UPDDT)
-    VALUES (@AUFNR, @PHCD, @PHTX, @PSTX, @GAMNG, @TtlSacaleGr, @UPDDT);
+    INSERT INTO [KVH].[dbo].[PackingScaleHistory] (AUFNR, PHCD, PHTX, PSTX, GAMNG, TtlWeightGr, UPDDT)
+    VALUES (@AUFNR, @PHCD, @PHTX, @PSTX, @GAMNG, @TtlWeightGr, @UPDDT);
 END
 ELSE
 BEGIN
     UPDATE [KVH].[dbo].[PackingScaleHistory]
-    SET PHCD = @PHCD, PHTX = @PHTX, PSTX = @PSTX, GAMNG = @GAMNG, TtlSacaleGr = @TtlSacaleGr, UPDDT = @UPDDT
+    SET PHCD = @PHCD, PHTX = @PHTX, PSTX = @PSTX, GAMNG = @GAMNG, TtlWeightGr = @TtlWeightGr, UPDDT = @UPDDT
     WHERE Id = @id;
 END
 
 COMMIT;
 SELECT CASE WHEN @id IS NULL THEN 0 ELSE 1 END AS Existed, @prev AS PrevKg;";
 
-    private const string Columns = "Id, AUFNR, PHCD, PHTX, PSTX, GAMNG, TtlSacaleGr, UPDDT";
+    private const string Columns = "Id, AUFNR, PHCD, PHTX, PSTX, GAMNG, TtlWeightGr, UPDDT";
 
     private readonly SqlConnectionFactory _factory;
 
@@ -55,7 +55,7 @@ SELECT CASE WHEN @id IS NULL THEN 0 ELSE 1 END AS Existed, @prev AS PrevKg;";
             command.Parameters.Add(new SqlParameter("@PHTX", SqlDbType.NVarChar, 200) { Value = record.Phtx });
             command.Parameters.Add(new SqlParameter("@PSTX", SqlDbType.NVarChar, 200) { Value = record.Pstx });
             command.Parameters.Add(new SqlParameter("@GAMNG", SqlDbType.Float) { Value = record.Quantity });
-            command.Parameters.Add(new SqlParameter("@TtlSacaleGr", SqlDbType.Float) { Value = record.Kg }); // phần trừ mỗi PO (5) đã được workflow trừ trước khi lưu (WeighingSettings.DeductPerPo)
+            command.Parameters.Add(new SqlParameter("@TtlWeightGr", SqlDbType.Float) { Value = record.Kg }); // phần trừ mỗi PO (5) đã được workflow trừ trước khi lưu (WeighingSettings.DeductPerPo)
             command.Parameters.Add(new SqlParameter("@UPDDT", SqlDbType.DateTime) { Value = record.WeighedAt });
 
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -185,6 +185,6 @@ ORDER BY Id DESC;";
         Phtx: Convert.ToString(r["PHTX"])?.Trim() ?? "",
         Pstx: Convert.ToString(r["PSTX"])?.Trim() ?? "",
         Quantity: r["GAMNG"] is DBNull ? 0 : Convert.ToDouble(r["GAMNG"]),
-        Kg: r["TtlSacaleGr"] is DBNull ? 0 : Math.Round(Convert.ToDouble(r["TtlSacaleGr"]), 3),
+        Kg: r["TtlWeightGr"] is DBNull ? 0 : Math.Round(Convert.ToDouble(r["TtlWeightGr"]), 3),
         WeighedAt: r["UPDDT"] is DBNull ? DateTime.MinValue : Convert.ToDateTime(r["UPDDT"]));
 }
