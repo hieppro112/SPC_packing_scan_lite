@@ -145,6 +145,30 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        // Không cho tắt chương trình nếu chưa nhập đúng mật khẩu.
+        if (!ExitGuard.Allowed)
+        {
+            e.Cancel = true;
+            var dialog = new ExitPasswordDialog();
+            if (IsVisible)
+                dialog.Owner = this;
+            else
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            if (dialog.ShowDialog() == true)
+            {
+                AppLog.Info("Tắt chương trình sau khi nhập đúng mật khẩu");
+                ExitGuard.Allowed = true;
+                Dispatcher.BeginInvoke(Close);   // không gọi Close() ngay trong OnClosing
+            }
+            else
+            {
+                FocusEntry();
+            }
+
+            return;
+        }
+
         _closing = true;
         _mini?.Close();
         base.OnClosing(e);
