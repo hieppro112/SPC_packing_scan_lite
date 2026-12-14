@@ -38,7 +38,23 @@ public partial class MiniWindow : Window
             return;
         }
 
-        if (e.OriginalSource is not System.Windows.Controls.Button)
+        // Bấm vào nút hoặc ô nhập thì không kéo cửa sổ (để còn gõ được số PO).
+        if (e.OriginalSource is DependencyObject source && !IsInside<System.Windows.Controls.Button>(source)
+            && !IsInside<System.Windows.Controls.TextBox>(source))
             DragMove();
+    }
+
+    private static bool IsInside<T>(DependencyObject? element) where T : DependencyObject
+    {
+        while (element != null)
+        {
+            if (element is T)
+                return true;
+            element = element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        }
+
+        return false;
     }
 }

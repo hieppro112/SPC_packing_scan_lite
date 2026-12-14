@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Scale Scan Lite - thu nhỏ"
-        Width="284" Height="212"
+        Width="284" Height="326"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
         WindowStartupLocation="Manual">
@@ -40,6 +40,40 @@
                         <Ellipse Style="{StaticResource StatusDot}" Fill="{Binding IsWeightStable, Converter={StaticResource StatusBrush}}"/>
                         <TextBlock Text="{Binding PoCode}" Foreground="#C7D0FC" FontFamily="Consolas" FontSize="12"/>
                     </StackPanel>
+                    <!-- Ô nhập số PO bằng bàn phím khi sheet bị mờ: gõ là hiện mã vạch, Enter để chạy cân -->
+                    <!-- Nút 1 PCS to, nổi bật (hàng quá nặng: cân 1 cây rồi nhân số lượng) -->
+                    <Button Style="{StaticResource BtnSinglePiece}" Command="{Binding ToggleSinglePieceCommand}"
+                            Margin="0,6,0,0" Padding="10,4" Width="220" HorizontalAlignment="Center"/>
+                    <Grid Margin="0,6,0,0" Width="220" HorizontalAlignment="Center">
+                        <TextBox x:Name="MiniCodeBox" Text="{Binding MiniCode, UpdateSourceTrigger=PropertyChanged}"
+                                 FontFamily="Consolas" FontSize="14" Padding="6,3" TextAlignment="Center"
+                                 Background="#2A2F45" Foreground="White" BorderBrush="#4F6BED" CaretBrush="White"
+                                 ToolTip="Sheet bị mờ, không quét được: gõ số PO để hiện mã vạch rồi quét mã vạch, hoặc nhấn Enter">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Return" Command="{Binding SubmitMiniCodeCommand}"/>
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="Nhập số PO..." Foreground="#7F89A8" FontSize="12" IsHitTestVisible="False"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=MiniCodeBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <!-- Mã vạch Code 128 của PO vừa nhập/quét (nền trắng để máy quét đọc được) -->
+                    <Border HorizontalAlignment="Center" Margin="0,5,0,0" CornerRadius="4" Background="White" Padding="2"
+                            Visibility="{Binding BarcodeValue, Converter={StaticResource NotEmptyToVis}}">
+                        <Image Source="{Binding BarcodeValue, Converter={StaticResource Barcode}, ConverterParameter='2,34'}"
+                               Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="252"
+                               RenderOptions.EdgeMode="Aliased" SnapsToDevicePixels="True"/>
+                    </Border>
                     <!-- Nhiều PO cùng gói: nhãn giữ đến khi cân xong, nhấp nháy một lần mỗi khi thêm PO -->
                     <Border x:Name="GroupPill" HorizontalAlignment="Center" Margin="0,5,0,0" Padding="10,1" CornerRadius="10"
                             Background="#4F6BED" RenderTransformOrigin="0.5,0.5"
