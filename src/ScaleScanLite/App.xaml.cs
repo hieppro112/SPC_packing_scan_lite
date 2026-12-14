@@ -30,6 +30,11 @@ public partial class App : Application
         _selfTest = selfTest;
         RegisterGlobalHandlers();
 
+        // Tắt máy / đăng xuất Windows thì không hỏi mật khẩu tắt chương trình; chế độ tự kiểm tra cũng vậy.
+        SessionEnding += (_, _) => ExitGuard.Allowed = true;
+        if (selfTest)
+            ExitGuard.Allowed = true;
+
         bool demo = e.Args.Any(a => a.Equals("--demo", StringComparison.OrdinalIgnoreCase)) || selfTest;
 
         if (!selfTest && !AcquireSingleInstance())
