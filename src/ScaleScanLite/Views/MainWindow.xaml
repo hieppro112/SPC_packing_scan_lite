@@ -319,10 +319,14 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="8"/>
                                             <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <Button Style="{StaticResource BtnPrimary}" Command="{Binding ConfirmCommand}"
                                                 Padding="0,11" Content="✓  Xác nhận cân" ToolTip="Lưu ngay số cân hiện tại"/>
-                                        <Button Grid.Column="2" Style="{StaticResource BtnOutline}" Command="{Binding ResetCommand}"
+                                        <Button Grid.Column="2" Style="{StaticResource BtnSinglePiece}" Command="{Binding ToggleSinglePieceCommand}"
+                                                Padding="16,10" MinWidth="110"/>
+                                        <Button Grid.Column="4" Style="{StaticResource BtnOutline}" Command="{Binding ResetCommand}"
                                                 Padding="14,11" Content="↺  Reset" ToolTip="Xóa PO hiện tại và quét lại"/>
                                     </Grid>
                                 </StackPanel>

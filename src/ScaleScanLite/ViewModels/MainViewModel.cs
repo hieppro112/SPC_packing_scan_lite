@@ -142,6 +142,16 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>true trong ~2 giây sau khi tra PO thành công: cửa sổ mini phủ hoạt ảnh nhắc đặt hàng lên cân.</summary>
     [ObservableProperty] private bool _isPlaceHintVisible;
 
+    /// <summary>Chế độ 1 PCS đang bật (lần cân kế tiếp: số cân 1 cây × số lượng PO).</summary>
+    [ObservableProperty] private bool _isSinglePiece;
+
+    [RelayCommand]
+    private void ToggleSinglePiece()
+    {
+        _workflow.SetSinglePiece(!_workflow.IsSinglePiece);
+        FocusEntryRequested?.Invoke();
+    }
+
     [ObservableProperty] private string _placeHintText = "ĐẶT HÀNG LÊN CÂN";
 
     /// <summary>Số lượng đang áp dụng để hiện ở cửa sổ mini, ví dụ "300 pcs" hoặc "300 + 200 pcs" khi là gói nhiều PO.</summary>
@@ -235,6 +245,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             FocusEntryRequested?.Invoke();
         });
         _workflow.PoCleared += () => Post(ClearPoInfo);
+        _workflow.SinglePieceChanged += on => Post(() => IsSinglePiece = on);
         _workflow.Cleared += () => Post(ClearPo);
 
         _scale.ReadingReceived += kg =>
@@ -349,7 +360,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
         Phtx = Dash(po.Phtx);
         Pstx = Dash(po.Pstx);
         SetQuantityItems(new[] { po });
-        ShowPlaceHint("ĐẶT HÀNG LÊN CÂN");
+        ShowPlaceHint(IsSinglePiece ? "ĐẶT 1 CÂY HÀNG LÊN CÂN" : "ĐẶT HÀNG LÊN CÂN");
         ScanTime = DateTime.Now.ToString("HH:mm:ss");
         IsWeightStable = false;
 

@@ -53,6 +53,7 @@ public sealed class WeighingWorkflow
     private readonly Dictionary<string, double> _master = new();   // số lượng gốc (master) của từng PO trong gói
     private DateTime _lastScanAt = DateTime.MinValue;
     private DateTime _lastLightWarnAt = DateTime.MinValue;
+    private bool _singlePiece;   // chế độ 1 PCS cho lần cân kế tiếp
     private string? _lookingUp;
     private string? _queuedCode;
     private double _lastReading;
@@ -87,6 +88,9 @@ public sealed class WeighingWorkflow
 
     /// <summary>Hai PO trở lên cùng custno được ghép thành một gói: số PO trong gói và tổng khối lượng chuẩn (nếu đủ dữ liệu).</summary>
     public event Action<IReadOnlyList<PoInfo>, double?>? GroupFormed;
+
+    /// <summary>Chế độ 1 PCS bật/tắt (bật bằng nút, tự tắt sau một lần cân hoặc khi Reset).</summary>
+    public event Action<bool>? SinglePieceChanged;
 
     public event Action<WorkflowNotice>? Notice;
     public event Action<double, bool>? WeightChanged;
@@ -169,6 +173,7 @@ public sealed class WeighingWorkflow
 
             var now = _clock();
             bool withinWindow = s.GroupWindowSeconds > 0
+                && !_singlePiece                       // chế độ 1 PCS chỉ cân một PO, không ghép gói
                 && _state == WorkflowState.WaitingForWeight
                 && _currentPo != null
                 && (now - _lastScanAt).TotalSeconds <= s.GroupWindowSeconds;
@@ -291,10 +296,11 @@ public sealed class WeighingWorkflow
             stable = _stability.Add(kg, out value);
 
             // Số lưu = số cân trừ phần bì của các PO; không lưu nếu kết quả từ 0 trở xuống.
-            if (stable && value <= RequiredAbove(_settings(), _group.Count))
+            if (stable)
             {
-                stable = false;
-                tooLight = TooLightMessage(value, _group.Count);
+                tooLight = RejectReason(_settings(), value);
+                if (tooLight != null)
+                    stable = false;
             }
 
             if (stable)
@@ -326,12 +332,9 @@ public sealed class WeighingWorkflow
             reading = _lastReading;
             gen = _generation;
             ok = _state == WorkflowState.WaitingForWeight && reading > 0 && reading >= s.MinWeightKg;
-            string? tooLight = null;
-            if (ok && reading <= RequiredAbove(s, _group.Count))
-            {
+            string? tooLight = ok ? RejectReason(s, reading) : null;
+            if (tooLight != null)
                 ok = false;
-                tooLight = TooLightMessage(reading, _group.Count);
-            }
 
             if (ok)
                 _state = WorkflowState.Saving;
@@ -359,9 +362,53 @@ public sealed class WeighingWorkflow
         await SaveAsync(Math.Round(reading, 3), gen).ConfigureAwait(false);
     }
 
+    public bool IsSinglePiece
+    {
+        get { lock (_gate) return _singlePiece; }
+    }
+
+    /// <summary>
+    /// Bật/tắt chế độ 1 PCS: hàng quá nặng không cân cả đơn được thì quét order sheet rồi đặt 1 cây hàng lên cân,
+    /// số lưu = số cân 1 cây × số lượng của PO (không trừ bì sheet). Chỉ áp dụng cho một lần cân, lưu xong tự tắt.
+    /// Trả về false nếu không bật được (đang có gói nhiều PO).
+    /// </summary>
+    public bool SetSinglePiece(bool on)
+    {
+        bool changed = false, refused = false;
+        lock (_gate)
+        {
+            if (on && _group.Count > 1)
+            {
+                refused = true;
+            }
+            else
+            {
+                changed = _singlePiece != on;
+                _singlePiece = on;
+            }
+        }
+
+        if (refused)
+        {
+            Notify(NoticeLevel.Warning, "Đang cân gói nhiều PO nên không bật được chế độ 1 PCS. Hãy Reset rồi quét lại một PO.");
+            return false;
+        }
+
+        if (changed)
+        {
+            Raise(() => SinglePieceChanged?.Invoke(on));
+            Notify(NoticeLevel.Info, on
+                ? "Đã bật chế độ 1 PCS: quét order sheet rồi đặt 1 cây hàng lên cân, số cân sẽ nhân với số lượng của PO."
+                : "Đã tắt chế độ 1 PCS.");
+        }
+
+        return true;
+    }
+
     /// <summary>Xóa PO hiện tại, hủy chờ cân và đưa mọi thứ về trạng thái sẵn sàng.</summary>
     public void Reset()
     {
+        bool hadSinglePiece;
         lock (_gate)
         {
             _generation++;
@@ -371,8 +418,12 @@ public sealed class WeighingWorkflow
             _lookingUp = null;
             _queuedCode = null;
             _lastReading = 0;
+            hadSinglePiece = _singlePiece;
+            _singlePiece = false;
         }
 
+        if (hadSinglePiece)
+            Raise(() => SinglePieceChanged?.Invoke(false));
         _scale.StopPolling();
         Raise(() => StateChanged?.Invoke(WorkflowState.Idle));
         Raise(() => Cleared?.Invoke());
@@ -383,11 +434,13 @@ public sealed class WeighingWorkflow
         PoInfo po;
         List<PoInfo> group;
         Dictionary<string, double> masters;
+        bool single;
         lock (_gate)
         {
             po = _currentPo!;
             group = _group.ToList();
             masters = new Dictionary<string, double>(_master);
+            single = _singlePiece && group.Count <= 1;
         }
 
         string editNote = EditedNote(group, masters);
@@ -401,7 +454,18 @@ public sealed class WeighingWorkflow
         _scale.StopPolling();
         var s = _settings();
         // Số lưu = số cân trừ phần bì của PO; so dung sai vẫn dùng số cân thô.
-        double deduct = Math.Max(0, s.DeductPerPo);
+        // Chế độ 1 PCS: số cân là của 1 cây hàng (không có sheet trên cân) → nhân với số lượng của PO, không trừ bì.
+        double pieceKg = kg;
+        double qty = po.Quantity;
+        string pieceNote = "";
+        if (single)
+        {
+            kg = Math.Round(pieceKg * qty, 3);
+            pieceNote = $" (1 PCS: {pieceKg:0.###} × {qty:0.###} pcs)";
+            _log?.Invoke($"Cân 1 PCS cho PO {po.Aufnr}: {pieceKg} × {qty} = {kg}");
+        }
+
+        double deduct = single ? 0 : Math.Max(0, s.DeductPerPo);
         double savedKg = Math.Max(0, Math.Round(kg - deduct, 3));
         var record = new WeighingRecord(0, po.Aufnr, po.Phcd, po.Phtx, po.Pstx, po.Quantity, savedKg, _clock());
 
@@ -441,12 +505,12 @@ public sealed class WeighingWorkflow
         if (saved.Result == SaveResult.Updated)
         {
             Notify(NoticeLevel.Info, saved.PreviousKg is double p
-                ? $"Đã cập nhật cân mới cho PO {po.Aufnr}: {kg:0.###} kg (trước đó {p:0.###} kg).{editNote}"
-                : $"Đã cập nhật cân mới cho PO {po.Aufnr}: {kg:0.###} kg.{editNote}");
+                ? $"Đã cập nhật cân mới cho PO {po.Aufnr}: {kg:0.###} kg{pieceNote} (trước đó {p:0.###} kg).{editNote}"
+                : $"Đã cập nhật cân mới cho PO {po.Aufnr}: {kg:0.###} kg{pieceNote}.{editNote}");
         }
         else if (saved.Result == SaveResult.Saved)
         {
-            Notify(NoticeLevel.Success, $"Đã cân {kg:0.###} kg.{editNote}");
+            Notify(NoticeLevel.Success, $"Đã cân {kg:0.###} kg{pieceNote}.{editNote}");
         }
 
         Raise(() => Completed?.Invoke(new WeighingOutcome(po, kg, saved.Result, check, saved.PreviousKg)));
@@ -547,6 +611,7 @@ public sealed class WeighingWorkflow
     /// <summary>Kết thúc PO hiện tại: xóa PO, về trạng thái chờ quét (chỉ khi chưa có Reset/PO khác chen vào).</summary>
     private void FinishPo(int gen)
     {
+        bool hadSinglePiece;
         lock (_gate)
         {
             if (_generation != gen)
@@ -556,8 +621,12 @@ public sealed class WeighingWorkflow
             _group.Clear();
             _lastReading = 0;
             _state = WorkflowState.Idle;
+            hadSinglePiece = _singlePiece;
+            _singlePiece = false;   // chế độ 1 PCS chỉ dùng cho một lần cân
         }
 
+        if (hadSinglePiece)
+            Raise(() => SinglePieceChanged?.Invoke(false));
         Raise(() => PoCleared?.Invoke());
         Raise(() => StateChanged?.Invoke(WorkflowState.Idle));
     }
@@ -634,6 +703,25 @@ public sealed class WeighingWorkflow
     /// <summary>Số cân phải lớn hơn mức này mới được lưu: lớn hơn ngưỡng cấu hình (mặc định 5) và lớn hơn tổng phần trừ.</summary>
     private static double RequiredAbove(WeighingSettings s, int poCount)
         => Math.Max(Math.Max(0, s.MinWeightExclusive), DeductFor(s, poCount));
+
+    /// <summary>
+    /// Lý do không được lưu số cân này (null = được lưu). Gọi trong khóa.
+    /// Chế độ 1 PCS: chỉ cần lớn hơn ngưỡng tối thiểu (không có sheet nên không tính phần trừ) và PO phải có số lượng.
+    /// </summary>
+    private string? RejectReason(WeighingSettings s, double raw)
+    {
+        if (_singlePiece && _group.Count <= 1)
+        {
+            double floor = Math.Max(0, s.MinWeightExclusive);
+            if (raw <= floor)
+                return $"Số cân 1 cây {raw:0.###} phải lớn hơn {floor:0.###} nên không lưu. Hãy kiểm tra hàng trên cân.";
+            if (!(_currentPo?.Quantity > 0))
+                return "Chế độ 1 PCS cần số lượng của PO. Hãy nhập ô Số lượng thực tế rồi cân lại.";
+            return null;
+        }
+
+        return raw <= RequiredAbove(s, _group.Count) ? TooLightMessage(raw, _group.Count) : null;
+    }
 
     private string TooLightMessage(double raw, int poCount)
     {

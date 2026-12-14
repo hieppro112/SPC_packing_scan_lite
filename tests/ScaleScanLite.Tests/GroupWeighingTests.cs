@@ -492,6 +492,78 @@ public class GroupWeighingTests
     }
 
     [Fact]
+    public async Task Single_piece_mode_multiplies_one_piece_by_the_po_quantity_without_deduction_and_turns_itself_off()
+    {
+        _settings.DeductPerPo = 5;
+        var changes = new List<bool>();
+        _workflow.SinglePieceChanged += on => changes.Add(on);
+
+        Assert.True(_workflow.SetSinglePiece(true));
+        await _workflow.HandleCodeAsync(A);              // A: 3 pcs
+        await Weigh(6);                                  // 1 cây 6 → 6 × 3 = 18, không trừ 5
+
+        Assert.Equal(18, _history.Rows[A].Kg);
+        Assert.False(_workflow.IsSinglePiece);           // chỉ dùng cho 1 lần cân
+        Assert.Equal(new[] { true, false }, changes);
+        Assert.Contains(_notices, n => n.Message.Contains("1 PCS: 6 × 3 pcs"));
+
+        await _workflow.HandleCodeAsync(B);              // lần sau cân bình thường: 20 − 5
+        await Weigh(20);
+        Assert.Equal(15, _history.Rows[B].Kg);
+    }
+
+    [Fact]
+    public async Task Single_piece_mode_uses_the_quantity_edited_on_the_card()
+    {
+        _settings.DeductPerPo = 0;
+        _workflow.SetSinglePiece(true);
+        await _workflow.HandleCodeAsync(A);
+        Assert.True(_workflow.TrySetQuantity(A, 30, out _));
+        await Weigh(1500);
+
+        Assert.Equal(45000, _history.Rows[A].Kg);
+        Assert.Equal(30, _history.Rows[A].Quantity);
+    }
+
+    [Fact]
+    public async Task Single_piece_mode_never_groups_pos()
+    {
+        _workflow.SetSinglePiece(true);
+        await _workflow.HandleCodeAsync(A);
+        _now = _now.AddSeconds(1);
+        await _workflow.HandleCodeAsync(B);              // cùng custno trong 5 giây nhưng không ghép
+
+        Assert.Empty(_groups);
+        Assert.Equal(B, _workflow.CurrentPo!.Aufnr);
+    }
+
+    [Fact]
+    public async Task Single_piece_mode_cannot_be_turned_on_for_a_group_and_rejects_light_pieces()
+    {
+        await _workflow.HandleCodeAsync(A);
+        _now = _now.AddSeconds(1);
+        await _workflow.HandleCodeAsync(B);
+        Assert.False(_workflow.SetSinglePiece(true));
+        Assert.False(_workflow.IsSinglePiece);
+
+        _workflow.Reset();
+        _settings.MinWeightExclusive = 5;
+        _workflow.SetSinglePiece(true);
+        await _workflow.HandleCodeAsync(A);
+        await Weigh(5);                                  // phải lớn hơn 5
+        Assert.Empty(_history.Saved);
+        Assert.Contains(_notices, n => n.Message.Contains("Số cân 1 cây"));
+    }
+
+    [Fact]
+    public void Reset_turns_single_piece_mode_off()
+    {
+        _workflow.SetSinglePiece(true);
+        _workflow.Reset();
+        Assert.False(_workflow.IsSinglePiece);
+    }
+
+    [Fact]
     public async Task Unknown_second_po_drops_the_first_so_the_weight_is_never_saved_for_the_wrong_po()
     {
         await _workflow.HandleCodeAsync(A);

@@ -92,6 +92,38 @@
         </Setter>
     </Style>
 
+    <!-- Nút 1 PCS: chuyển màu cam khi chế độ cân 1 cây hàng đang bật -->
+    <Style x:Key="BtnSinglePiece" TargetType="Button" BasedOn="{StaticResource BtnOutline}">
+        <!-- Bình thường: nền vàng nhạt, viền cam dày, chữ cam đậm để dễ thấy -->
+        <Setter Property="Content" Value="⚖  1 PCS"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Background" Value="#FFF3D6"/>
+        <Setter Property="BorderBrush" Value="#F59E0B"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="Foreground" Value="#B45309"/>
+        <Setter Property="ToolTip" Value="Hàng quá nặng: bật rồi quét order sheet, đặt 1 cây hàng lên cân; số cân nhân với số lượng của PO. Tự tắt sau 1 lần cân."/>
+        <Style.Triggers>
+            <!-- Đang bật: nền cam đặc, chữ trắng, đổi chữ và nhấp nháy nhẹ để không quên -->
+            <DataTrigger Binding="{Binding IsSinglePiece}" Value="True">
+                <Setter Property="Content" Value="✓  1 PCS ĐANG BẬT"/>
+                <Setter Property="Background" Value="#EA580C"/>
+                <Setter Property="BorderBrush" Value="#C2410C"/>
+                <Setter Property="Foreground" Value="White"/>
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard x:Name="SinglePiecePulse">
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.6" Duration="0:0:0.7"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <StopStoryboard BeginStoryboardName="SinglePiecePulse"/>
+                </DataTrigger.ExitActions>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource BtnOutline}">
         <Setter Property="Background" Value="{StaticResource Accent}"/>
         <Setter Property="BorderThickness" Value="0"/>
