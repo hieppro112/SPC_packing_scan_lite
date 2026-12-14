@@ -280,6 +280,28 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Ô nhập ở cửa sổ mini (dùng khi sheet bị mờ, máy quét không đọc được): gõ số PO thì hiện ngay mã vạch của số đó
+    /// để quét bằng máy quét; nhấn Enter (hoặc máy quét gõ vào ô này) thì chạy cân như quét bình thường.
+    /// </summary>
+    [ObservableProperty] private string _miniCode = "";
+
+    partial void OnMiniCodeChanged(string value)
+    {
+        var text = value.Trim();
+        if (text.Length > 0)
+            BarcodeValue = text;
+    }
+
+    [RelayCommand]
+    private void SubmitMiniCode()
+    {
+        var code = MiniCode.Trim();
+        MiniCode = "";
+        if (code.Length > 0)
+            SubmitCode(code);
+    }
+
+    /// <summary>
     /// Mọi nguồn mã đều đi qua đây (PO quét sau cùng luôn là PO sẽ được cân).
     /// Cùng một mã đến từ hai đường trong một thời gian ngắn (máy quét gõ vào ô nhập + Raw Input) chỉ tính một lần.
     /// </summary>
