@@ -106,6 +106,9 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     // ---------- Nhập / quét mã ----------
     [ObservableProperty] private string _manualCode = "";
     [ObservableProperty] private string _lastCode = "—";
+
+    /// <summary>Mã PO vừa nhập/quét hợp lệ, hiển thị thành mã vạch Code 128 ở màn hình chính và cửa sổ mini; rỗng thì ẩn.</summary>
+    [ObservableProperty] private string _barcodeValue = "";
     [ObservableProperty] private string _scanTime = "—";
     [ObservableProperty] private bool _isScannerEnabled;
     [ObservableProperty] private bool _isScannerActive;
@@ -292,7 +295,14 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             _lastSubmittedTick = now;
         }
 
-        Post(() => LastCode = code.Length > 60 ? code[..60] + "…" : code);
+        // Mã PO hợp lệ thì tạo mã vạch cho PO đó (giữ đến lần quét mã PO tiếp theo).
+        string? barcode = PoParser.TryParse(code, _settings.Current.Weighing.MinPlainCodeLength, out var aufnr) ? aufnr : null;
+        Post(() =>
+        {
+            LastCode = code.Length > 60 ? code[..60] + "…" : code;
+            if (barcode != null)
+                BarcodeValue = barcode;
+        });
         _ = RunSafe(() => _workflow.HandleCodeAsync(code), "xử lý mã quét");
     }
 
@@ -391,6 +401,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ClearPo()
     {
         LastCode = "—";
+        BarcodeValue = "";
         ScanTime = "—";
         PoCode = Phcd = Phtx = Pstx = ExpectedKgText = "—";
         PoItems.Clear();

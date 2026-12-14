@@ -14,6 +14,7 @@
             <views:NotEmptyToVisibilityConverter x:Key="NotEmptyToVis"/>
             <views:StatusBrushConverter x:Key="StatusBrush"/>
             <views:NoticeLevelBrushConverter x:Key="NoticeBrush"/>
+            <views:BarcodeImageConverter x:Key="Barcode"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
